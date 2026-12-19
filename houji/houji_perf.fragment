@@ -11,6 +11,10 @@ CONFIG_NO_HZ_IDLE=y
 
 # --- Networking: BBRv3 (requires TCP_CONG_ADVANCED=y) + FQ/FQ_CODEL default qdisc ---
 CONFIG_TCP_CONG_ADVANCED=y
+# Disable legacy =m TCP algorithms that TCP_CONG_ADVANCED turns on as unlisted .ko modules
+# CONFIG_TCP_CONG_BIC is not set
+# CONFIG_TCP_CONG_WESTWOOD is not set
+# CONFIG_TCP_CONG_HTCP is not set
 CONFIG_NET_SCH_FQ=y
 CONFIG_NET_SCH_FQ_CODEL=y
 CONFIG_NET_SCH_DEFAULT=y
