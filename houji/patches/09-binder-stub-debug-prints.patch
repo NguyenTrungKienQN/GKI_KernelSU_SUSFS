@@ -1,0 +1,60 @@
+From 7ca8ba421613eaec597246a89e56290ad842cc7b Mon Sep 17 00:00:00 2001
+From: Sultan Alsawaf <sultan@kerneltoast.com>
+Date: Sat, 6 Feb 2021 20:17:09 -0800
+Subject: [PATCH] binder: Stub out debug prints by default
+
+Binder code is very hot, so checking frequently to see if a debug
+message should be printed is a waste of cycles. We're not debugging
+binder, so just stub out the debug prints to compile them out entirely.
+
+Signed-off-by: Sultan Alsawaf <sultan@kerneltoast.com>
+---
+ drivers/android/binder.c | 14 ++++++++++++++
+ 1 file changed, 14 insertions(+)
+
+diff --git a/drivers/android/binder.c b/drivers/android/binder.c
+index 7811ced..20fc0c3 100644
+--- a/drivers/android/binder.c
++++ b/drivers/android/binder.c
+@@ -137,6 +137,7 @@ static int binder_set_stop_on_user_error(const char *val,
+ module_param_call(stop_on_user_error, binder_set_stop_on_user_error,
+ 	param_get_int, &binder_stop_on_user_error, 0644);
+ 
++#ifdef DEBUG
+ static __printf(2, 3) void binder_debug(int mask, const char *format, ...)
+ {
+ 	struct va_format vaf;
+@@ -150,10 +151,16 @@ static __printf(2, 3) void binder_debug(int mask, const char *format, ...)
+ 		va_end(args);
+ 	}
+ }
++#else
++static inline void binder_debug(uint32_t mask, const char *fmt, ...)
++{
++}
++#endif
+ 
+ #define binder_txn_error(x...) \
+ 	binder_debug(BINDER_DEBUG_FAILED_TRANSACTION, x)
+ 
++#ifdef DEBUG
+ static __printf(1, 2) void binder_user_error(const char *format, ...)
+ {
+ 	struct va_format vaf;
+@@ -170,6 +177,13 @@ static __printf(1, 2) void binder_user_error(const char *format, ...)
+ 	if (binder_stop_on_user_error)
+ 		binder_stop_on_user_error = 2;
+ }
++#else
++static inline void binder_user_error(const char *fmt, ...)
++{
++	if (binder_stop_on_user_error)
++		binder_stop_on_user_error = 2;
++}
++#endif
+ 
+ #define binder_set_extended_error(ee, _id, _command, _param) \
+ 	do { \
+-- 
+2.54.0 (Apple Git-156)
+

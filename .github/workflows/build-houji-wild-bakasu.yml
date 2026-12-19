@@ -1,0 +1,218 @@
+name: Build HoujiPixel (Xiaomi 14 WildKernels BakaSU GKI)
+
+on:
+  workflow_dispatch:
+    inputs:
+      sublevel:
+        description: "GKI android14-6.1 sublevel (182 = 2026-12 latest LTS, 157 = 2025-12 stock exact)"
+        required: true
+        default: "182"
+        type: choice
+        options:
+          - "182"
+          - "157"
+      os_patch_level:
+        description: "Patch level matching sublevel (2026-12 for 182, 2025-12 for 157)"
+        required: true
+        default: "2026-12"
+        type: choice
+        options:
+          - "2026-12"
+          - "2025-12"
+      lto_mode:
+        description: "Clang LTO mode (thin = AOSP GKI production LTO ~25-35m, full = ~55m)"
+        required: true
+        default: "thin"
+        type: choice
+        options:
+          - "thin"
+          - "full"
+      enable_susfs:
+        description: "Include SUSFS with BakaSU"
+        required: true
+        default: true
+        type: boolean
+      keep_kmi:
+        description: "Preserve stock android14-6.1 KMI string & check abi-gate (REQUIRED for Xiaomi 14 vendor_dlkm)"
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  build-houji-gki:
+    name: "HoujiPixel 6.1.${{ inputs.sublevel }}-android14 BakaSU (${{ inputs.lto_mode }} LTO)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout WildKernels fork
+        uses: actions/checkout@v4
+
+      - name: Free Disk Space
+        uses: endersonmenezes/free-disk-space@v4
+        with:
+          remove_android: true
+          remove_dotnet: true
+          remove_haskell: true
+          remove_tool_cache: true
+          remove_swap: true
+          remove_packages: "azure-cli google-cloud-cli microsoft-edge-stable google-chrome-stable firefox"
+          remove_packages_one_command: true
+          remove_folders: "/usr/share/swift /usr/share/miniconda /usr/share/az* /usr/local/lib/node_modules /usr/local/share/chromium /usr/local/share/powershell /usr/local/julia /usr/local/aws-cli /usr/local/aws-sam-cli /usr/share/gradle"
+          rm_cmd: "rmz"
+          rmz_version: "3.2.0"
+          testing: false
+
+      - name: Setup 16GB Swap (for Clang LTO)
+        uses: pierotofy/set-swap-space@master
+        with:
+          swap-size-gb: 16
+
+      - name: Setup Build Environment
+        uses: ./.github/actions/setup-build-environment
+        with:
+          version: android14-6.1
+          sublevel: ${{ inputs.sublevel }}
+
+      - name: Resolve latest BakaSU commit SHA
+        id: resolve_bakasu
+        run: |
+          SHA=$(git ls-remote https://github.com/Baka-SU/BakaSU.git refs/heads/main | awk '{print $1}')
+          echo "Resolved BakaSU main SHA: $SHA"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Download android14-6.1 GKI Source (${{ inputs.sublevel }} / ${{ inputs.os_patch_level }})
+        uses: ./.github/actions/download-kernel
+        with:
+          version: android14-6.1
+          android_version: android14
+          kernel_version: "6.1"
+          os_patch_level: ${{ inputs.os_patch_level }}
+
+      - name: Initialize Config Fragment
+        uses: ./.github/actions/initialize-config-fragment
+
+      - name: Set Build Timestamp from Kernel Commit
+        uses: ./.github/actions/set-build-timestamp-from-kernel-commit
+        with:
+          os_patch_level: ${{ inputs.os_patch_level }}
+
+      - name: Integrate BakaSU (ReSukiSU successor)
+        uses: ./.github/actions/root-setup
+        with:
+          flavor: bakasu
+          commit: ${{ steps.resolve_bakasu.outputs.sha }}
+
+      - name: Disable SUSFS for BakaSU when SUSFS is off
+        if: ${{ !inputs.enable_susfs }}
+        working-directory: ${{ github.workspace }}/kernel/common
+        run: |
+          python3 "${{ github.workspace }}/.github/scripts/append_fragment.py" \
+            "${{ github.workspace }}/.github/fragments/disable-susfs-for-bakasu-without-susfs-feature.fragment" \
+            --dest wild_defconfig.fragment --label disable-susfs-for-bakasu
+
+      - name: Integrate SUSFS (if enabled)
+        uses: ./.github/actions/susfs
+        with:
+          enabled: ${{ inputs.enable_susfs && 'true' || 'false' }}
+          root_flavor: bakasu
+          version: android14-6.1
+          android_version: android14
+          kernel_version: "6.1"
+          sublevel: ${{ inputs.sublevel }}
+          os_patch_level: ${{ inputs.os_patch_level }}
+
+      - name: Apply WildKernels BBRv3 Patches
+        uses: ./.github/actions/bbrv3
+        with:
+          version: android14-6.1
+          kernel_version: "6.1"
+          sublevel: ${{ inputs.sublevel }}
+          os_patch_level: ${{ inputs.os_patch_level }}
+
+      - name: Apply WildKernels Performance Patches (20 patches)
+        uses: ./.github/actions/performance
+        with:
+          kernel_version: "6.1"
+
+      - name: Apply WildKernels NTSync (Linux 6.14 backport)
+        uses: ./.github/actions/ntsync
+        with:
+          version: android14-6.1
+          kernel_version: "6.1"
+          sublevel: ${{ inputs.sublevel }}
+
+      - name: Apply WildKernels Misc Configs
+        uses: ./.github/actions/misc
+        with:
+          version: android14-6.1
+          kernel_version: "6.1"
+          android_version: android14
+          sublevel: ${{ inputs.sublevel }}
+          variant: BakaSU
+
+      - name: Apply HoujiPixel (Pixel 9/11 + Linux Mainline) KMI-Safe Backports & Defconfig Fragment
+        working-directory: ${{ github.workspace }}/kernel/common
+        run: |
+          bash "${{ github.workspace }}/houji/apply_houji_backports.sh" "${{ github.workspace }}/kernel/common"
+          python3 "${{ github.workspace }}/.github/scripts/append_fragment.py" \
+            "${{ github.workspace }}/houji/houji_perf.fragment" \
+            --dest wild_defconfig.fragment --label houji-pixel-perf
+
+      - name: Apply Kernel Branding (HoujiPixel) & KMI Preservation
+        uses: ./.github/actions/apply-kernel-branding
+        with:
+          variant: BakaSU
+          kernel_version: "6.1"
+          android_version: android14
+          version: android14-6.1
+          sublevel: ${{ inputs.sublevel }}
+          brand_name: HoujiPixel
+          keep_kmi: ${{ inputs.keep_kmi }}
+
+      - name: Remove Protected Exports
+        uses: ./.github/actions/remove-protected-exports
+
+      - name: Clean Kernel Flags
+        uses: ./.github/actions/clean-kernel-flags
+
+      - name: Build HoujiPixel GKI Kernel with Clang ${{ inputs.lto_mode }} LTO (NOT --config=fast!)
+        working-directory: ${{ github.workspace }}/kernel
+        run: |
+          set -euo pipefail
+          BUILD_CONFIG_FILE="common/build.config.gki.aarch64"
+          if [ -f "$BUILD_CONFIG_FILE" ] && ! grep -q 'Reproducible timestamp injected by the CI workflow' "$BUILD_CONFIG_FILE"; then
+            printf '\n# Reproducible timestamp injected by the CI workflow.\nexport SOURCE_DATE_EPOCH=%q\nexport KBUILD_BUILD_TIMESTAMP=%q\n' \
+              "${SOURCE_DATE_EPOCH:-0}" "${KBUILD_BUILD_TIMESTAMP:-@0}" >> "$BUILD_CONFIG_FILE"
+          fi
+          tools/bazel build \
+            --lto=${{ inputs.lto_mode }} \
+            --defconfig_fragment=//common:wild_defconfig.fragment \
+            //common:kernel_aarch64
+          mkdir -p "${{ github.workspace }}/out_houji"
+          cp -v bazel-bin/common/kernel_aarch64/Image "${{ github.workspace }}/out_houji/Image"
+          cp -v bazel-bin/common/kernel_aarch64/Module.symvers "${{ github.workspace }}/out_houji/Module.symvers" || true
+          CONFIG_FILE="$(find bazel-bin/common -maxdepth 4 -name .config -type f 2>/dev/null | head -n1 || true)"
+          if [ -n "$CONFIG_FILE" ]; then
+            cp -v "$CONFIG_FILE" "${{ github.workspace }}/out_houji/built.config"
+            echo "--- Key HoujiPixel config checks ---"
+            grep -E '^#? ?CONFIG_(KSU|LTO_CLANG|RCU_LAZY|WQ_POWER_EFFICIENT|TCP_CONG_BBR|INIT_ON_ALLOC|PER_VMA_LOCK|TRANSPARENT_HUGEPAGE|ZRAM_DEF_COMP|ARM64_BTI)' "$CONFIG_FILE" || true
+          fi
+
+      - name: Verify KMI ABI Compatibility (abi-gate for 500 Xiaomi vendor_dlkm modules)
+        uses: ./.github/actions/abi-gate
+        with:
+          version: android14-6.1
+          date: ${{ inputs.os_patch_level }}
+
+      - name: Upload HoujiPixel Kernel Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: HoujiPixel-6.1.${{ inputs.sublevel }}-BakaSU-${{ inputs.lto_mode }}LTO
+          path: |
+            ${{ github.workspace }}/out_houji/Image
+            ${{ github.workspace }}/out_houji/built.config
+            ${{ github.workspace }}/out_houji/Module.symvers

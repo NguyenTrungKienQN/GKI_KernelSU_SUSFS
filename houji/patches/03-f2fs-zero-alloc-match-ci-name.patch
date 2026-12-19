@@ -1,0 +1,57 @@
+From 1b91dadb325816bd4d44624528a9ae324034e30e Mon Sep 17 00:00:00 2001
+From: Sultan Alsawaf <sultan@kerneltoast.com>
+Date: Sat, 27 May 2023 15:12:41 -0700
+Subject: [PATCH] f2fs: Avoid dynamic memory allocation in f2fs_match_ci_name()
+
+Decrypted names commonly fit within 128 bytes, at least on Android. Take
+advantage of this to use a 128-byte on-stack buffer for the decrypted name
+where possible in order to avoid dynamic memory allocation from this hot
+path.
+
+Signed-off-by: Sultan Alsawaf <sultan@kerneltoast.com>
+---
+ fs/f2fs/dir.c | 14 ++++++++++----
+ 1 file changed, 10 insertions(+), 4 deletions(-)
+
+diff --git a/fs/f2fs/dir.c b/fs/f2fs/dir.c
+index 6ce0660..80074cc 100644
+--- a/fs/f2fs/dir.c
++++ b/fs/f2fs/dir.c
+@@ -192,6 +192,7 @@ static int f2fs_match_ci_name(const struct inode *dir, const struct qstr *name,
+ 	const struct unicode_map *um = sb->s_encoding;
+ 	struct fscrypt_str decrypted_name = FSTR_INIT(NULL, de_name_len);
+ 	struct qstr entry = QSTR_INIT(de_name, de_name_len);
++	unsigned char decname_onstack[SZ_128] __aligned(sizeof(long));
+ 	int res;
+ 
+ 	if (IS_ENCRYPTED(dir)) {
+@@ -201,9 +202,13 @@ static int f2fs_match_ci_name(const struct inode *dir, const struct qstr *name,
+ 		if (WARN_ON_ONCE(!fscrypt_has_encryption_key(dir)))
+ 			return -EINVAL;
+ 
+-		decrypted_name.name = kmalloc(de_name_len, GFP_KERNEL);
+-		if (!decrypted_name.name)
+-			return -ENOMEM;
++		if (de_name_len <= sizeof(decname_onstack)) {
++			decrypted_name.name = decname_onstack;
++		} else {
++			decrypted_name.name = kmalloc(de_name_len, GFP_KERNEL);
++			if (!decrypted_name.name)
++				return -ENOMEM;
++		}
+ 		res = fscrypt_fname_disk_to_usr(dir, 0, 0, &encrypted_name,
+ 						&decrypted_name);
+ 		if (res < 0)
+@@ -225,7 +230,8 @@ static int f2fs_match_ci_name(const struct inode *dir, const struct qstr *name,
+ 		res = (res == 0);
+ 	}
+ out:
+-	kfree(decrypted_name.name);
++	if (decrypted_name.name != decname_onstack)
++		kfree(decrypted_name.name);
+ 	return res;
+ }
+ #endif /* CONFIG_UNICODE */
+-- 
+2.54.0 (Apple Git-156)
+

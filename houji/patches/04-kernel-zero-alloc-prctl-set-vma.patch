@@ -1,0 +1,67 @@
+From b060b35b83b0e1900ff3ba62a53c640d1260d59f Mon Sep 17 00:00:00 2001
+From: Sultan Alsawaf <sultan@kerneltoast.com>
+Date: Sat, 27 May 2023 15:09:21 -0700
+Subject: [PATCH] kernel: Eliminate dynamic memory allocation in
+ prctl_set_vma()
+
+ANON_VMA_NAME_MAX_LEN is 256 bytes, which fits on the stack just fine.
+
+Open code strndup_user() without the kmalloc() so we can use an on-stack
+buffer, eliminating the dynamic memory allocation entirely.
+
+Signed-off-by: Sultan Alsawaf <sultan@kerneltoast.com>
+---
+ kernel/sys.c | 23 +++++++++++++++--------
+ 1 file changed, 15 insertions(+), 8 deletions(-)
+
+diff --git a/kernel/sys.c b/kernel/sys.c
+index 9f8f4c1..8507e4d 100644
+--- a/kernel/sys.c
++++ b/kernel/sys.c
+@@ -2327,6 +2327,7 @@ static inline bool is_valid_name_char(char ch)
+ static int prctl_set_vma(unsigned long opt, unsigned long addr,
+ 			 unsigned long size, unsigned long arg)
+ {
++	char name[ANON_VMA_NAME_MAX_LEN] __aligned(sizeof(long));
+ 	struct mm_struct *mm = current->mm;
+ 	const char __user *uname;
+ 	struct anon_vma_name *anon_name = NULL;
+@@ -2337,21 +2338,27 @@ static int prctl_set_vma(unsigned long opt, unsigned long addr,
+ 	case PR_SET_VMA_ANON_NAME:
+ 		uname = (const char __user *)arg;
+ 		if (uname) {
+-			char *name, *pch;
++			char *pch;
++			long len;
+ 
+-			name = strndup_user(uname, ANON_VMA_NAME_MAX_LEN);
+-			if (IS_ERR(name))
+-				return PTR_ERR(name);
++			len = strnlen_user(uname, sizeof(name));
++			if (!len)
++				return -EFAULT;
++
++			if (len > sizeof(name))
++				return -EINVAL;
++
++			if (copy_from_user(name, uname, len))
++				return -EFAULT;
++
++			name[len - 1] = '\0';
+ 
+ 			for (pch = name; *pch != '\0'; pch++) {
+-				if (!is_valid_name_char(*pch)) {
+-					kfree(name);
++				if (!is_valid_name_char(*pch))
+ 					return -EINVAL;
+-				}
+ 			}
+ 			/* anon_vma has its own copy */
+ 			anon_name = anon_vma_name_alloc(name);
+-			kfree(name);
+ 			if (!anon_name)
+ 				return -ENOMEM;
+ 
+-- 
+2.54.0 (Apple Git-156)
+

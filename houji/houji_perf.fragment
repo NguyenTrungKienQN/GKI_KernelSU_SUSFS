@@ -1,0 +1,55 @@
+# Xiaomi 14 (houji / SM8650) + Pixel 11 (Android 17.2) KMI-Safe Performance & Battery Defconfig Fragment
+# Strictly preserves android14-6.1 GKI KMI ABI so all 500 Xiaomi vendor_dlkm/system_dlkm .ko modules load cleanly.
+# Validated against WildKernels/GKI_KernelSU_SUSFS abi-gate.
+
+# --- Standby & Light-Use Battery (Google Pixel / ChromeOS mainline wins) ---
+CONFIG_RCU_LAZY=y
+# CONFIG_RCU_LAZY_DEFAULT_OFF is not set
+CONFIG_WQ_POWER_EFFICIENT_DEFAULT=y
+CONFIG_NO_HZ_COMMON=y
+CONFIG_NO_HZ_IDLE=y
+
+# --- Networking: FQ/FQ_CODEL qdisc (BBRv3 is enabled & set default by WildKernels bbrv3 action) ---
+CONFIG_NET_SCH_FQ=y
+CONFIG_NET_SCH_FQ_CODEL=y
+CONFIG_DEFAULT_FQ_CODEL=y
+CONFIG_DEFAULT_NET_SCH="fq_codel"
+
+# --- Memory / ZRAM / MGLRU / THP (fast app cold/warm launch + zero compaction stalls) ---
+CONFIG_LRU_GEN=y
+CONFIG_LRU_GEN_ENABLED=y
+# CONFIG_LRU_GEN_STATS is not set
+# CONFIG_PER_VMA_LOCK_STATS is not set
+# Eliminate zeroing every kernel heap/page allocation on hot fork/exec/binder/f2fs paths (+3-7% real speed, 0 KMI change)
+# CONFIG_INIT_ON_ALLOC_DEFAULT_ON is not set
+CONFIG_TRANSPARENT_HUGEPAGE=y
+CONFIG_TRANSPARENT_HUGEPAGE_MADVISE=y
+# CONFIG_TRANSPARENT_HUGEPAGE_ALWAYS is not set
+CONFIG_ZRAM_DEF_COMP_LZ4=y
+CONFIG_ZRAM_DEF_COMP="lz4"
+CONFIG_CRYPTO_LZ4=y
+CONFIG_CRYPTO_ZSTD=y
+CONFIG_ZSTD_COMPRESS=y
+CONFIG_ZSTD_DECOMPRESS=y
+
+# --- ARM64 Hardware Acceleration (verified live in SM8650 /proc/cpuinfo!) ---
+CONFIG_CRYPTO_SHA1_ARM64_CE=y
+CONFIG_CRYPTO_SHA2_ARM64_CE=y
+CONFIG_CRYPTO_SHA3_ARM64=y
+CONFIG_CRYPTO_SHA512_ARM64_CE=y
+CONFIG_CRYPTO_AES_ARM64_CE=y
+CONFIG_CRYPTO_AES_ARM64_CE_BLK=y
+CONFIG_CRYPTO_AES_ARM64_CE_CCM=y
+CONFIG_CRYPTO_PMULL_ARM64_CE=y
+CONFIG_CRYPTO_CRC32_ARM64_CE=y
+CONFIG_CRYPTO_SM3_ARM64_CE=y
+CONFIG_CRYPTO_SM4_ARM64_CE=y
+CONFIG_CRYPTO_SM4_ARM64_CE_BLK=y
+CONFIG_ARM64_LSE_ATOMICS=y
+CONFIG_ARM64_BTI_KERNEL=y
+
+# --- Compiler & Scheduler Performance ---
+CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE=y
+# CONFIG_CC_OPTIMIZE_FOR_SIZE is not set
+# CONFIG_SCHED_AUTOGROUP is not set
+CONFIG_PREEMPT=y
