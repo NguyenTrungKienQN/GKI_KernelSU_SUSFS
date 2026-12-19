@@ -121,12 +121,15 @@ patch_once(
 )
 
 # 3c. Upgrade -O2 -> -O3 for CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE (pairs with Clang Thin/Full LTO)
-patch_once(
-    "Makefile",
-    "KBUILD_CFLAGS\t+= -O2",
-    "KBUILD_CFLAGS\t+= -O3",
-    "Top-level Makefile -O2 -> -O3"
-)
+import re as _re
+if os.path.exists("Makefile"):
+    _mk = open("Makefile", "r", encoding="utf-8").read()
+    _mk2, _n = _re.subn(r"(KBUILD_CFLAGS\s*\+=\s*)-O2\b", r"\1-O3", _mk, count=1)
+    if _n:
+        open("Makefile", "w", encoding="utf-8").write(_mk2)
+        print("    [+] Applied: Top-level Makefile -O2 -> -O3")
+    else:
+        print("    [!] Could not match KBUILD_CFLAGS += -O2 in Makefile")
 
 # 3d. ARM64 Snapdragon 8 Gen 3 (Cortex-X4/A720/A520) instruction scheduling + crypto tuning
 mk_path = "arch/arm64/Makefile"

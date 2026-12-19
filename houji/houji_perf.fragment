@@ -1,4 +1,4 @@
-# Xiaomi 14 (houji / SM8650) + Pixel 11 (Android 17.2) KMI-Safe Performance & Battery Defconfig Fragment
+# HoujiPixel (Xiaomi 14 / SM8650) + Pixel 11 (Android 17.2) KMI-Safe Performance & Battery Defconfig Fragment
 # Strictly preserves android14-6.1 GKI KMI ABI so all 500 Xiaomi vendor_dlkm/system_dlkm .ko modules load cleanly.
 # Validated against WildKernels/GKI_KernelSU_SUSFS abi-gate.
 
@@ -9,9 +9,11 @@ CONFIG_WQ_POWER_EFFICIENT_DEFAULT=y
 CONFIG_NO_HZ_COMMON=y
 CONFIG_NO_HZ_IDLE=y
 
-# --- Networking: FQ/FQ_CODEL qdisc (BBRv3 is enabled & set default by WildKernels bbrv3 action) ---
+# --- Networking: BBRv3 (requires TCP_CONG_ADVANCED=y) + FQ/FQ_CODEL default qdisc ---
+CONFIG_TCP_CONG_ADVANCED=y
 CONFIG_NET_SCH_FQ=y
 CONFIG_NET_SCH_FQ_CODEL=y
+CONFIG_NET_SCH_DEFAULT=y
 CONFIG_DEFAULT_FQ_CODEL=y
 CONFIG_DEFAULT_NET_SCH="fq_codel"
 
@@ -40,8 +42,8 @@ CONFIG_CRYPTO_SHA512_ARM64_CE=y
 CONFIG_CRYPTO_AES_ARM64_CE=y
 CONFIG_CRYPTO_AES_ARM64_CE_BLK=y
 CONFIG_CRYPTO_AES_ARM64_CE_CCM=y
-CONFIG_CRYPTO_PMULL_ARM64_CE=y
-CONFIG_CRYPTO_CRC32_ARM64_CE=y
+CONFIG_CRYPTO_GHASH_ARM64_CE=y
+CONFIG_CRYPTO_CRCT10DIF_ARM64_CE=y
 CONFIG_CRYPTO_SM3_ARM64_CE=y
 CONFIG_CRYPTO_SM4_ARM64_CE=y
 CONFIG_CRYPTO_SM4_ARM64_CE_BLK=y

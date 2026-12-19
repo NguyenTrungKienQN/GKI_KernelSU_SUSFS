@@ -161,6 +161,17 @@ jobs:
           python3 "${{ github.workspace }}/.github/scripts/append_fragment.py" \
             "${{ github.workspace }}/houji/houji_perf.fragment" \
             --dest wild_defconfig.fragment --label houji-pixel-perf
+          # Default TCP congestion control to bbr3 if declared by BBRv3 patch
+          if grep -rqs 'config DEFAULT_BBR3' net/ipv4/Kconfig; then
+            printf 'CONFIG_DEFAULT_BBR3=y\nCONFIG_DEFAULT_TCP_CONG="bbr3"\n' >> wild_defconfig.fragment
+          elif grep -rqs 'config DEFAULT_BBR' net/ipv4/Kconfig; then
+            printf 'CONFIG_TCP_CONG_BBR=y\nCONFIG_DEFAULT_BBR=y\nCONFIG_DEFAULT_TCP_CONG="bbr"\n' >> wild_defconfig.fragment
+          fi
+          # Strip stale CONFIG_KSU_TOOLKIT_SUPPORT if upstream BakaSU main removed it from Kconfig
+          if ! grep -rqs 'config KSU_TOOLKIT_SUPPORT' drivers/ BakaSU/ 2>/dev/null; then
+            sed -i '/CONFIG_KSU_TOOLKIT_SUPPORT/d' wild_defconfig.fragment
+            echo "[*] Removed undeclared CONFIG_KSU_TOOLKIT_SUPPORT from wild_defconfig.fragment"
+          fi
 
       - name: Apply Kernel Branding (HoujiPixel) & KMI Preservation
         uses: ./.github/actions/apply-kernel-branding
