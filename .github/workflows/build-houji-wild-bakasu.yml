@@ -184,6 +184,16 @@ jobs:
           brand_name: HoujiPixel
           keep_kmi: ${{ inputs.keep_kmi }}
 
+      - name: Ensure exact GKI KMI version string (-android14-11-HoujiPixel)
+        working-directory: ${{ github.workspace }}/kernel/common
+        run: |
+          KMI=$(grep -h "^KMI_GENERATION" build.config.common build.config.constants 2>/dev/null | head -n 1 | cut -d= -f2 || echo "11")
+          [ -n "$KMI" ] || KMI="11"
+          sed -i '$d' scripts/setlocalversion
+          echo "echo \"-android14-${KMI}-HoujiPixel\"" >> scripts/setlocalversion
+          chmod +x scripts/setlocalversion
+          echo "[+] Enforced setlocalversion -> $(tail -n 1 scripts/setlocalversion)"
+
       - name: Remove Protected Exports
         uses: ./.github/actions/remove-protected-exports
 

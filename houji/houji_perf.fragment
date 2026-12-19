@@ -50,7 +50,9 @@ CONFIG_CRYPTO_SM3_ARM64_CE=y
 CONFIG_CRYPTO_SM4_ARM64_CE=y
 CONFIG_CRYPTO_SM4_ARM64_CE_BLK=y
 CONFIG_ARM64_LSE_ATOMICS=y
-CONFIG_ARM64_BTI_KERNEL=y
+# IMPORTANT: Xiaomi 14 vendor_dlkm/vendor_boot .ko modules have PAC-only ELF notes (NO BTI!).
+# Enabling ARM64_BTI_KERNEL breaks loading all 500 Xiaomi .ko modules in first-stage init.
+# CONFIG_ARM64_BTI_KERNEL is not set
 
 # --- Compiler & Scheduler Performance ---
 CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE=y
