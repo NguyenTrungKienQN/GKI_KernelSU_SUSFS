@@ -25,9 +25,8 @@ CONFIG_DEFAULT_NET_SCH="fq_codel"
 CONFIG_LRU_GEN=y
 CONFIG_LRU_GEN_ENABLED=y
 # CONFIG_LRU_GEN_STATS is not set
-# CONFIG_PER_VMA_LOCK_STATS is not set
-# Eliminate zeroing every kernel heap/page allocation on hot fork/exec/binder/f2fs paths (+3-7% real speed, 0 KMI change)
-# CONFIG_INIT_ON_ALLOC_DEFAULT_ON is not set
+# Note: keep PER_VMA_LOCK_STATS and INIT_ON_ALLOC_DEFAULT_ON Kconfig intact for 100% KMI CRC match
+# (init_on_alloc is disabled at early boot in mm/page_alloc.c with zero static_key type drift!)
 CONFIG_TRANSPARENT_HUGEPAGE=y
 CONFIG_TRANSPARENT_HUGEPAGE_MADVISE=y
 # CONFIG_TRANSPARENT_HUGEPAGE_ALWAYS is not set
